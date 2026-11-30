@@ -160,3 +160,28 @@ def test_non_collection_is_rejected(running_server):
     with pytest.raises(HTTPError) as caught:
         urlopen(request)
     assert caught.value.code == 400
+
+
+@pytest.mark.parametrize('body', [b'{bad', b'[1, 2]'])
+def test_bad_json_gets_one_400_and_the_connection_stays_in_step(running_server, body):
+    import http.client
+    from urllib.parse import urlparse
+    base_url, _ = running_server
+    parsed = urlparse(base_url)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=10)
+    try:
+        for path in ('/v1/pipeline', '/v1/identify'):
+            conn.request('POST', path, body=body, headers={
+                'Authorization': 'Bearer test-token', 'Content-Type': 'application/json'})
+            first = conn.getresponse()
+            first.read()
+            assert first.status == 400
+            if first.getheader('Connection', '').lower() == 'close':
+                conn.close()
+                conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=10)
+            conn.request('GET', '/v1/status')
+            second = conn.getresponse()
+            second.read()
+            assert second.status == 200
+    finally:
+        conn.close()
