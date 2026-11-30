@@ -271,7 +271,8 @@ def create_server(host: str, port: int, token: str, state: BridgeState,
             if payload.get('type') != 'FeatureCollection':
                 self.send_error(400)
                 return
-            state.received_rois.append(payload)
+            if live == False:
+                state.received_rois.append(payload)
             if live:
                 try:
                     _live_import(state, payload)
@@ -434,23 +435,27 @@ def create_server(host: str, port: int, token: str, state: BridgeState,
 
         def _identify(self):
             from flimkit_bridge import formats
-            payload = self._read_json()
-            if payload is None:
-                return
+            from flimkit_bridge import dataset_routes as routes
             try:
+                payload = self._read_json()
                 self._send_json(200, formats.identify(payload.get('path')))
+            except routes.RouteError as problem:
+                self.send_error(problem.status, str(problem))
             except formats.PathProblem as problem:
                 self.send_error(problem.status, str(problem))
             except Exception as exc:
                 self.send_error(500, str(exc))
 
         def _read_json(self):
+            from flimkit_bridge.dataset_routes import RouteError
             try:
                 length = int(self.headers.get('Content-Length', '0'))
-                return json.loads(self.rfile.read(length).decode('utf-8'))
+                payload = json.loads(self.rfile.read(length).decode('utf-8'))
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
-                self.send_error(400, 'expected a JSON body')
-                return None
+                raise RouteError(400, 'expected a JSON body')
+            if isinstance(payload, dict) == False:
+                raise RouteError(400, 'expected a JSON object')
+            return payload
 
         def log_message(self, format, *args):
             pass
