@@ -72,6 +72,10 @@ Both programs therefore have to be on the same machine. If they are not, forward
 ssh -L 8765:127.0.0.1:8765 you@the-flimkit-machine
 ```
 
+## Port
+
+Inside FLIMKit the bridge starts on port 8765, and on a free port if that one is taken; clients find it through the discovery file either way. With FLIMKit after 0.15.1 the starting port is **Bridge port** under Plugin settings in `File > Preferences... > Plugins`, applied the next time FLIMKit starts. On older versions it is `port` in the `plugin:flimkit_bridge` section of `~/.flimkit/config.json`, which also becomes the setting's default when you upgrade.
+
 ## Licence
 
 MIT. See [LICENSE.md](LICENSE.md).

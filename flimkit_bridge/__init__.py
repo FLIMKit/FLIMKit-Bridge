@@ -11,6 +11,12 @@ from flimkit.plugins import (
     startup,
     tool,
 )
+try:
+    from flimkit.plugins import get_setting, register_setting
+except ImportError:
+    # FLIMKit 0.15.1 and older: the port comes from config.json only
+    get_setting = None
+    register_setting = None
 
 from flimkit_bridge import discovery
 from flimkit_bridge.state import build_state
@@ -21,6 +27,37 @@ FLIMKIT_PLUGIN_API = 1
 PLUGIN_NAME = 'flimkit_bridge'
 
 DEFAULT_PORT = 8765
+PORT_SETTING = 'flimkit_bridge.port'
+
+
+def _config_port():
+    try:
+        port = int(plugin_config(PLUGIN_NAME).get('port', DEFAULT_PORT) or DEFAULT_PORT)
+    except (TypeError, ValueError):
+        return DEFAULT_PORT
+    return port if 1 <= port <= 65535 else DEFAULT_PORT
+
+
+def register_settings():
+    # File > Preferences > Plugins; a port already in config.json is the default
+    if register_setting is None:
+        return
+    register_setting(PORT_SETTING, 'Bridge port (moves to a free one if taken)', kind='int',
+                     default=_config_port(), minimum=1, maximum=65535)
+
+
+def _port():
+    if get_setting is not None:
+        try:
+            value = get_setting(PORT_SETTING)
+        except Exception:
+            value = None
+        if value is not None:
+            return value
+    return _config_port()
+
+
+register_settings()
 
 _state = {
     'server': None,
@@ -64,8 +101,7 @@ def _start_server(app, port=DEFAULT_PORT):
 def start_bridge(app):
     if _state['server'] is not None:
         return
-    cfg = plugin_config(PLUGIN_NAME)
-    port = int(cfg.get('port', DEFAULT_PORT) or DEFAULT_PORT)
+    port = _port()
     try:
         _start_server(app, port)
     except OSError as exc:
